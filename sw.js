@@ -33,3 +33,20 @@ self.addEventListener("fetch", e => {
     })
   );
 });
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  if (e.action === 'done') {
+    // أرسل رسالة للتطبيق عشان يوقف المنبه
+    e.waitUntil(self.clients.matchAll({type:'window', includeUncontrolled:true}).then(clients => {
+      clients.forEach(c => c.postMessage({type:'STOP_ALARM'}));
+      if (clients.length === 0) self.clients.openWindow('./index.html');
+    }));
+  } else if (e.action === 'snooze') {
+    e.waitUntil(self.clients.matchAll({type:'window'}).then(clients => {
+      clients.forEach(c => c.postMessage({type:'SNOOZE_ALARM'}));
+    }));
+  } else {
+    e.waitUntil(self.clients.openWindow('./index.html'));
+  }
+});

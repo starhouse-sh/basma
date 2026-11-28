@@ -138,22 +138,41 @@ function playBeep(){
   }catch(e){}
 }
 function startRinging(title,msg){
+  const modal=document.getElementById('alarmModal'); if(!modal) return;
   document.getElementById('alarmTitle').innerText=title; document.getElementById('alarmMsg').innerText=msg;
-  document.getElementById('alarmModal').classList.remove('hidden');
-  document.getElementById('alarmTime').innerText=new Date().toLocaleTimeString('ar-EG');
+  modal.classList.remove('hidden'); document.getElementById('alarmTime').innerText=new Date().toLocaleTimeString('ar-EG');
+  // صحي الشاشة وخلها منورة زي المكالمات
+  try{ if('wakeLock' in navigator){ navigator.wakeLock.request('screen').catch(()=>{}); } }catch(e){}
+  try{ document.body.style.background='#dc2626'; }catch(e){}
   if(alarmInterval) clearInterval(alarmInterval); playBeep();
-  alarmInterval=setInterval(()=>{ playBeep(); document.getElementById('alarmTime').innerText=new Date().toLocaleTimeString('ar-EG'); },1000);
-  if(alarmVibInterval) clearInterval(alarmVibInterval);
-  if(navigator.vibrate) navigator.vibrate([500,200,500]);
-  alarmVibInterval=setInterval(()=>{ if(navigator.vibrate) navigator.vibrate([500,200,500]); },1200);
-  if('Notification' in window && Notification.permission==='granted'){ try{ navigator.serviceWorker.ready.then(reg=>{ reg.showNotification(title,{body:msg,icon:'icon-192.png',requireInteraction:true,tag:'basma-alarm',vibrate:[500,200,500]}); }); }catch(e){} }
+  alarmInterval=setInterval(()=>{ playBeep(); const el=document.getElementById('alarmTime'); if(el) el.innerText=new Date().toLocaleTimeString('ar-EG'); },1000);
+  if(alarmVibInterval) clearInterval(alarmVibInterval); if(navigator.vibrate) navigator.vibrate([500,200,500]); alarmVibInterval=setInterval(()=>{ if(navigator.vibrate) navigator.vibrate([500,200,500]); },1200);
+  // إشعار زي المكالمات: ثابت + زرارين تم و غفوة من غير ما تفتح التطبيق
+  if('Notification' in window && Notification.permission==='granted'){
+    try{
+      navigator.serviceWorker.ready.then(reg=>{
+        reg.showNotification(title,{
+          body: msg + '\nدوس تم عشان توقف المنبه',
+          icon:'icon-192.png', badge:'icon-192.png', tag:'basma-alarm-call', requireInteraction:true, renotify:true,
+          vibrate:[500,200,500,200,500],
+          actions:[{action:'done', title:'تم ✅ وقف المنبه'}, {action:'snooze', title:'غفوة 5 دقايق 😴'}],
+          data:{type:'alarm'}
+        });
+      });
+    }catch(e){}
+  }
+  // حاول تفتح التطبيق قدامك زي المكالمات لو المتصفح سمح
+  try{ if(document.hidden){ window.focus(); } }catch(e){}
 }
 function stopAlarm(){
-  document.getElementById('alarmModal').classList.add('hidden');
+  const m=document.getElementById('alarmModal'); if(m) m.classList.add('hidden');
+  try{ document.body.style.background=''; }catch(e){}
   if(alarmInterval){ clearInterval(alarmInterval); alarmInterval=null; }
   if(alarmVibInterval){ clearInterval(alarmVibInterval); alarmVibInterval=null; }
   if(navigator.vibrate) navigator.vibrate(0);
   if(alarmAudioCtx){ try{ alarmAudioCtx.close(); }catch(e){} alarmAudioCtx=null; }
+  // اقفل إشعار المكالمة
+  try{ navigator.serviceWorker.ready.then(reg=>{ reg.getNotifications({tag:'basma-alarm-call'}).then(list=>{ list.forEach(n=>n.close()); }); }); }catch(e){}
 }
 function snoozeAlarm(){ stopAlarm(); snoozeUntil=Date.now()+5*60*1000; alert('تمام، هيرن تاني بعد 5 دقايق'); }
 function showNotif(title,body){ startRinging(title,body); }
@@ -170,6 +189,7 @@ function checkAttendanceReminder(){
   if(h===8 && m===25 && !hasIn){ let last=localStorage.getItem('lastNotifDate'); let todayStr=now.toDateString(); if(last!==todayStr){ localStorage.setItem('lastNotifDate',todayStr); startRinging('⏰ بصمة الحضور!','باقي 10 دقايق وتقفل! الساعة 8:35 البصمة هتقفل، الحق ابصم دلوقتي'); } }
   if(h===13 && m===55){ let hasOut=!!logs[todayKey+'-انصراف']; let last2=localStorage.getItem('lastNotifOutDate'); let todayStr=now.toDateString(); if(!hasOut && last2!==todayStr){ localStorage.setItem('lastNotifOutDate',todayStr); startRinging('👋 بصمة الانصراف!','الساعة 2:00 موعد الانصراف قرب، متنساش تبصم انصراف'); } }
 }
+if('serviceWorker' in navigator){ navigator.serviceWorker.addEventListener('message', e=>{ if(e.data && e.data.type==='STOP_ALARM') stopAlarm(); if(e.data && e.data.type==='SNOOZE_ALARM') snoozeAlarm(); }); }
 setInterval(checkAttendanceReminder,20000);
 setTimeout(checkAttendanceReminder,3000);
 setTimeout(askNotifPermission,2000);
